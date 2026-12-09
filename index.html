@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Water Level Task</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef3f7;color:#172b3b;font:16px/1.55 system-ui,sans-serif}
+main{max-width:790px;margin:auto;padding:clamp(24px,6vw,64px) 18px}
+h1{font-size:clamp(30px,6vw,48px);line-height:1.08;letter-spacing:-.045em;margin:0 0 22px}
+.card{background:#fff;border:1px solid #d8e2eb;border-radius:22px;padding:clamp(16px,5vw,36px);box-shadow:0 10px 34px #18374c0b}
+#prompt{font-size:clamp(18px,3.5vw,24px);margin:0 0 4px;line-height:1.45}
+.hint{margin:0;color:#4a6071}
+.diagram{display:grid;grid-template-columns:1fr 1fr 1fr;margin:26px 0 18px;text-align:center}
+.pool{font-weight:650;min-width:0}
+.tank{height:280px;border:3px solid #526b7f;border-top:0;border-radius:0 0 10px 10px;position:relative;overflow:hidden;margin:0 0 7px;background:#f4f8fc}
+.water{position:absolute;bottom:0;inset-inline:0;height:70%;background:#a8d8f7;border-top:3px solid #428cbb;transition:height .55s ease}
+.target{position:absolute;z-index:1;left:0;right:0;border-top:2px dashed #253c51;bottom:75%}
+.pipes{height:280px;display:flex;flex-direction:column;justify-content:flex-end;gap:34px;padding-bottom:16px}
+.pipe{position:relative;display:flex;align-items:center;justify-content:center;height:36px;border:5px solid #526b7f;border-radius:5px;margin:0 -1px;background:#b0dcf8;color:#203d54;font-weight:650;line-height:1}
+.flow-track{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.flow-track::before{content:"";position:absolute;inset:0 -32px;background:radial-gradient(ellipse 4px 2px at 8px 5px,#fff 92%,transparent),radial-gradient(ellipse 5px 2px at 24px 12px,#227bb7 92%,transparent);background-size:32px 16px;opacity:.8;animation:flow var(--flow-duration,1s) linear infinite}
+.pipe[data-direction=left] .flow-track::before{animation-direction:reverse}
+@keyframes flow{to{transform:translateX(32px)}}
+[data-color=yellow]{--channel:#eab308;--tint:#fff0ad}
+[data-color=violet]{--channel:#8827ed;--tint:#ecdbff}
+.pipe[data-color]{border-color:var(--channel)}
+.console{display:grid;grid-template-columns:1fr 1fr;margin:0;border:1px solid #8194a5;border-radius:14px;background:#243a4b;padding:8px 12px 12px;gap:12px}
+.console legend{padding:3px 10px;border-radius:5px;background:#243a4b;color:#fff;font-weight:650}
+.flow-control{display:grid;justify-items:center;align-content:center;gap:2px;border-radius:8px;background:#f9fcff;border-top:5px solid var(--channel);color:var(--channel);font-weight:750}
+.flow-control[data-active=true]{background:var(--tint)}
+.flow-control input{writing-mode:vertical-lr;direction:rtl;appearance:none;width:40px;height:104px;margin:6px 0;background:linear-gradient(#d3dce5,#d3dce5) center/12px 100% no-repeat;accent-color:var(--channel);cursor:pointer}
+.flow-control input::-webkit-slider-thumb{appearance:none;width:26px;height:26px;border:2px solid #fff;border-radius:50%;background:var(--channel);box-shadow:0 0 0 1px #384b5e}
+.flow-control input::-moz-range-thumb{width:22px;height:22px;border:2px solid #fff;border-radius:50%;background:var(--channel);box-shadow:0 0 0 1px #384b5e}
+.flow-control[data-color=yellow]{color:#705100}
+.flow-control:has(input:disabled){opacity:.65}
+.target-label{display:block;color:#1c5176;font-size:14px}
+#status{min-height:2.8em;margin:10px 0 0;color:#253f52}
+@media(prefers-reduced-motion:reduce){.water{transition:none}.flow-track::before{animation:none}}
+button,summary{font:inherit;cursor:pointer}
+button{margin-top:18px;border:0;border-radius:9px;padding:10px 18px;background:#1c5176;color:#fff;font-weight:650}
+button:disabled{opacity:.5;cursor:default}
+details{margin-top:18px;color:#455c6e;font-size:14px}
+details button{margin:8px 0}
+:focus-visible{outline:3px solid #3b84cd;outline-offset:3px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Water Level Task</h1>
+<section class="card" aria-label="Task">
+<div id="trial">
+<p id="prompt"></p>
+<p class="hint">Match each slider to its pipe by color. Drag up for more flow or down for less to reach the dashed line.</p>
+<div class="diagram" aria-label="Water transfer game">
+<div class="pool"><div class="tank" aria-hidden="true"><div class="target" data-side="left" hidden></div><div class="water" id="water-left"></div></div><span id="name-left">Pool S</span><span class="target-label" data-side="left" hidden>Target pool</span></div>
+<div class="pipes" role="group" aria-label="Water pipes">
+<div class="pipe" data-pipe="upper" role="group" aria-label="Upper pipe"><span class="flow-track" aria-hidden="true"></span></div>
+<div class="pipe" data-pipe="lower" role="group" aria-label="Lower pipe"><span class="flow-track" aria-hidden="true"></span></div>
+</div>
+<div class="pool"><div class="tank" aria-hidden="true"><div class="target" data-side="right" hidden></div><div class="water" id="water-right"></div></div><span id="name-right">Pool K</span><span class="target-label" data-side="right" hidden>Target pool</span></div>
+</div>
+<fieldset class="console">
+<legend>Flow controls</legend>
+<label class="flow-control" data-color="yellow"><span aria-hidden="true">+</span><input type="range" min="-4" max="4" step="1" value="0" aria-label="Yellow pipe flow"><span aria-hidden="true">−</span></label>
+<label class="flow-control" data-color="violet"><span aria-hidden="true">+</span><input type="range" min="-4" max="4" step="1" value="0" aria-label="Purple pipe flow"><span aria-hidden="true">−</span></label>
+</fieldset>
+<p id="status" role="status"></p>
+<p id="error" role="alert" hidden></p>
+</div>
+</section>
+<details><summary>Preview controls</summary>
+<p id="count"></p>
+<button type="button" id="next">Start new trial</button>
+<button type="button" id="download">Download CSV</button>
+</details>
+</main>
+<script>
+const key = 'water-level-game-responses-v2';
+const blockKey = 'water-level-game-assignment-block-v6';
+const pipes = [...document.querySelectorAll('.pipe')];
+const consolePanel = document.querySelector('.console');
+const controls = [...consolePanel.querySelectorAll('input[type=range]')];
+const status = document.querySelector('#status');
+const error = document.querySelector('#error');
+const count = document.querySelector('#count');
+const download = document.querySelector('#download');
+const initialLevel = 70;
+const levelStep = 6;
+let condition;
+let level;
+let goal;
+let targetPool;
+let leftPool;
+let upperDirection;
+let upperColor;
+let leftControlColor;
+let currentTrialId;
+let adjustedPipe;
+let finished;
+let moves;
+
+function responses() {
+  return JSON.parse(localStorage.getItem(key) || '[]');
+}
+function updateCount() {
+  const total = responses().length;
+  count.textContent = total + ' trials saved in this browser';
+  download.disabled = total === 0;
+}
+function assignments() {
+  const cells = [];
+  for (const condition of ['increase', 'decrease']) {
+    for (const target of ['S', 'K']) {
+      for (const left of ['S', 'K']) {
+        for (const upper of ['left', 'right']) {
+          for (const color of ['yellow', 'violet']) {
+            for (const controlLeft of ['yellow', 'violet']) {
+              cells.push({condition, target, left, upper, color, controlLeft});
+            }
+          }
+        }
+      }
+    }
+  }
+  return cells;
+}
+function nextAssignment() {
+  const params = new URLSearchParams(location.search);
+  const cells = assignments();
+  if (['condition', 'target', 'left', 'upper', 'color', 'controlLeft'].some(key => params.has(key))) {
+    const matching = cells.filter(cell =>
+      Object.keys(cell).every(key => !params.has(key) || params.get(key) === cell[key]));
+    if (matching.length) return matching[Math.floor(Math.random() * matching.length)];
+  }
+  let remaining = JSON.parse(localStorage.getItem(blockKey) || '[]');
+  if (!remaining.length) remaining = cells;
+  const index = Math.floor(Math.random() * remaining.length);
+  const [assignment] = remaining.splice(index, 1);
+  localStorage.setItem(blockKey, JSON.stringify(remaining));
+  return assignment;
+}
+function pipeDirection(pipe) {
+  if (pipe === 'upper') return upperDirection;
+  return upperDirection === 'left' ? 'right' : 'left';
+}
+function pipeColor(pipe) {
+  if (pipe === 'upper') return upperColor;
+  return upperColor === 'yellow' ? 'violet' : 'yellow';
+}
+function controlledPipe(control) {
+  return control.closest('.flow-control').dataset.color === upperColor ? 'upper' : 'lower';
+}
+function flowRole(pipe) {
+  const targetSide = targetPool === leftPool ? 'left' : 'right';
+  return pipeDirection(pipe) === targetSide ? 'inflow' : 'outflow';
+}
+function levelFor(control) {
+  const pipe = controlledPipe(control);
+  return initialLevel + Number(control.value) * levelStep * (flowRole(pipe) === 'inflow' ? 1 : -1);
+}
+function render() {
+  const otherLevel = initialLevel * 2 - level;
+  const targetOnLeft = targetPool === leftPool;
+  document.querySelector('#name-left').textContent = 'Pool ' + leftPool;
+  document.querySelector('#name-right').textContent = 'Pool ' + (leftPool === 'S' ? 'K' : 'S');
+  document.querySelector('#water-left').style.height = (targetOnLeft ? level : otherLevel) + '%';
+  document.querySelector('#water-right').style.height = (targetOnLeft ? otherLevel : level) + '%';
+  for (const marker of document.querySelectorAll('[data-side]')) {
+    marker.hidden = (marker.dataset.side === 'left') !== targetOnLeft;
+    if (marker.classList.contains('target')) marker.style.bottom = goal + '%';
+  }
+  for (const pipe of pipes) {
+    pipe.dataset.direction = pipeDirection(pipe.dataset.pipe);
+    pipe.dataset.color = pipeColor(pipe.dataset.pipe);
+    pipe.setAttribute('aria-label', (pipe.dataset.pipe === 'upper' ? 'Upper' : 'Lower') + ' pipe, ' + (pipe.dataset.color === 'yellow' ? 'yellow' : 'purple') + ', water moving ' + pipe.dataset.direction);
+  }
+  for (const control of controls) {
+    const pipe = controlledPipe(control);
+    control.disabled = finished || Boolean(adjustedPipe && pipe !== adjustedPipe);
+    const speed = 1 + Number(control.value) * 0.18;
+    control.closest('.flow-control').dataset.active = String(pipe === adjustedPipe);
+    const tube = pipes.find(item => item.dataset.pipe === pipe);
+    tube.style.setProperty('--flow-duration', (1 / speed) + 's');
+  }
+  const goalMessage = finished ? 'Target reached!' : 'Target ' + goal + '%.';
+  status.textContent = 'Pool ' + targetPool + ' water level: ' + level + '%. ' + goalMessage;
+}
+function start() {
+  const cell = nextAssignment();
+  condition = cell.condition;
+  targetPool = cell.target;
+  leftPool = cell.left;
+  upperDirection = cell.upper;
+  upperColor = cell.color;
+  leftControlColor = cell.controlLeft;
+  const rightControl = controls.find(control => control.closest('.flow-control').dataset.color !== leftControlColor);
+  consolePanel.append(rightControl.closest('.flow-control'));
+  const action = document.createElement('strong');
+  action.textContent = condition;
+  document.querySelector('#prompt').replaceChildren('Your goal is to ', action, ' the water level in Pool ' + targetPool + '.');
+  level = initialLevel;
+  goal = initialLevel + levelStep * (condition === 'increase' ? 2 : -2);
+  currentTrialId = null;
+  adjustedPipe = null;
+  finished = false;
+  moves = 0;
+  for (const control of controls) control.value = '0';
+  error.hidden = true;
+  render();
+}
+for (const control of controls) {
+  control.addEventListener('input', () => {
+    const pipe = controlledPipe(control);
+    const previousLevel = level;
+    level = levelFor(control);
+    if (level === previousLevel) return;
+    moves += 1;
+    try {
+      const records = responses();
+      if (!adjustedPipe) {
+        records.push({
+          id: crypto.randomUUID(), condition, targetPool, leftPool, upperDirection, upperColor, leftControlColor, controlColor: pipeColor(pipe), pipe: flowRole(pipe), pipePosition: pipe,
+          firstAdjustment: Number(control.value) > 0 ? 'more' : 'less', moves: 0,
+          completed: false, time: new Date().toISOString()
+        });
+        currentTrialId = records.at(-1).id;
+      }
+      const record = records.find(entry => entry.id === currentTrialId);
+      record.moves = moves;
+      record.completed = false;
+      localStorage.setItem(key, JSON.stringify(records));
+    } catch {
+      level = previousLevel;
+      const direction = flowRole(pipe) === 'inflow' ? 1 : -1;
+      control.value = String((previousLevel - initialLevel) / (levelStep * direction));
+      moves -= 1;
+      error.textContent = 'The adjustment could not be saved. Please try again.';
+      error.hidden = false;
+      return;
+    }
+    error.hidden = true;
+    adjustedPipe = pipe;
+    render();
+    updateCount();
+  });
+  control.addEventListener('change', () => {
+    if (level !== goal || finished || !adjustedPipe) return;
+    try {
+      const records = responses();
+      records.find(entry => entry.id === currentTrialId).completed = true;
+      localStorage.setItem(key, JSON.stringify(records));
+      finished = true;
+      error.hidden = true;
+      render();
+    } catch {
+      error.textContent = 'The completed trial could not be saved.';
+      error.hidden = false;
+    }
+  });
+}
+document.querySelector('#next').addEventListener('click', start);
+download.addEventListener('click', () => {
+  const lines = responses().map(({id, condition, targetPool, leftPool, upperDirection, upperColor, leftControlColor, controlColor, pipe, pipePosition, firstAdjustment, moves, completed, time}) =>
+    [id, condition, {inflow: 1, outflow: 2}[pipe], targetPool, leftPool, upperDirection, upperColor, leftControlColor, controlColor, pipe, pipePosition, firstAdjustment, moves, completed, time].join(','));
+  const header = 'trial_id,condition,pipe,target_pool,left_pool,upper_flow_direction,upper_pipe_color,left_control_color,control_color,pipe_relative_to_target,pipe_position,first_adjustment,moves,completed,first_adjusted_at';
+  const url = URL.createObjectURL(new Blob([[header, ...lines].join('\r\n')], {type:'text/csv'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'water-level-responses.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+start();
+updateCount();
+</script>
+</body>
+</html>
