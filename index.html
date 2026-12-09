@@ -38,11 +38,9 @@ h1{font-size:clamp(30px,6vw,48px);line-height:1.08;letter-spacing:-.045em;margin
 .target-label{display:block;color:#1c5176;font-size:14px}
 #status{min-height:2.8em;margin:10px 0 0;color:#253f52}
 @media(prefers-reduced-motion:reduce){.water{transition:none}.flow-track::before{animation:none}}
-button,summary{font:inherit;cursor:pointer}
+button{font:inherit;cursor:pointer}
 button{margin-top:18px;border:0;border-radius:9px;padding:10px 18px;background:#1c5176;color:#fff;font-weight:650}
 button:disabled{opacity:.5;cursor:default}
-details{margin-top:18px;color:#455c6e;font-size:14px}
-details button{margin:8px 0}
 :focus-visible{outline:3px solid #3b84cd;outline-offset:3px}
 [hidden]{display:none!important}
 </style>
@@ -71,22 +69,17 @@ details button{margin:8px 0}
 <p id="error" role="alert" hidden></p>
 </div>
 </section>
-<details><summary>Preview controls</summary>
-<p id="count"></p>
-<button type="button" id="next">Start new trial</button>
-<button type="button" id="download">Download CSV</button>
-</details>
+
 </main>
 <script>
 const key = 'water-level-game-responses-v2';
 const blockKey = 'water-level-game-assignment-block-v6';
+const sessionKey = 'water-level-participant-trial-v1';
 const pipes = [...document.querySelectorAll('.pipe')];
 const consolePanel = document.querySelector('.console');
 const controls = [...consolePanel.querySelectorAll('input[type=range]')];
 const status = document.querySelector('#status');
 const error = document.querySelector('#error');
-const count = document.querySelector('#count');
-const download = document.querySelector('#download');
 const initialLevel = 70;
 const levelStep = 6;
 let condition;
@@ -104,11 +97,6 @@ let moves;
 
 function responses() {
   return JSON.parse(localStorage.getItem(key) || '[]');
-}
-function updateCount() {
-  const total = responses().length;
-  count.textContent = total + ' trials saved in this browser';
-  download.disabled = total === 0;
 }
 function assignments() {
   const cells = [];
@@ -186,10 +174,12 @@ function render() {
     tube.style.setProperty('--flow-duration', (1 / speed) + 's');
   }
   const goalMessage = finished ? 'Target reached!' : 'Target ' + goal + '%.';
-  status.textContent = 'Pool ' + targetPool + ' water level: ' + level + '%. ' + goalMessage;
+  status.textContent = 'Pool ' + targetPool + ' water level: ' + level + '%. ' + goalMessage + (finished ? ' Thank you for taking part.' : '');
 }
 function start() {
-  const cell = nextAssignment();
+  const session = JSON.parse(sessionStorage.getItem(sessionKey) || 'null');
+  const cell = session?.cell ?? nextAssignment();
+  sessionStorage.setItem(sessionKey, JSON.stringify({cell, id: session?.id ?? null, value: session?.value ?? '0'}));
   condition = cell.condition;
   targetPool = cell.target;
   leftPool = cell.left;
@@ -208,6 +198,16 @@ function start() {
   finished = false;
   moves = 0;
   for (const control of controls) control.value = '0';
+  const saved = session?.id ? responses().find(record => record.id === session.id) : null;
+  if (saved) {
+    currentTrialId = saved.id;
+    adjustedPipe = saved.pipePosition;
+    const control = controls.find(item => controlledPipe(item) === adjustedPipe);
+    control.value = session.value;
+    level = levelFor(control);
+    moves = saved.moves;
+    finished = saved.completed;
+  }
   error.hidden = true;
   render();
 }
@@ -231,6 +231,8 @@ for (const control of controls) {
       const record = records.find(entry => entry.id === currentTrialId);
       record.moves = moves;
       record.completed = false;
+      const active = JSON.parse(sessionStorage.getItem(sessionKey));
+      sessionStorage.setItem(sessionKey, JSON.stringify({...active, id: currentTrialId, value: control.value}));
       localStorage.setItem(key, JSON.stringify(records));
     } catch {
       level = previousLevel;
@@ -244,7 +246,6 @@ for (const control of controls) {
     error.hidden = true;
     adjustedPipe = pipe;
     render();
-    updateCount();
   });
   control.addEventListener('change', () => {
     if (level !== goal || finished || !adjustedPipe) return;
@@ -261,20 +262,7 @@ for (const control of controls) {
     }
   });
 }
-document.querySelector('#next').addEventListener('click', start);
-download.addEventListener('click', () => {
-  const lines = responses().map(({id, condition, targetPool, leftPool, upperDirection, upperColor, leftControlColor, controlColor, pipe, pipePosition, firstAdjustment, moves, completed, time}) =>
-    [id, condition, {inflow: 1, outflow: 2}[pipe], targetPool, leftPool, upperDirection, upperColor, leftControlColor, controlColor, pipe, pipePosition, firstAdjustment, moves, completed, time].join(','));
-  const header = 'trial_id,condition,pipe,target_pool,left_pool,upper_flow_direction,upper_pipe_color,left_control_color,control_color,pipe_relative_to_target,pipe_position,first_adjustment,moves,completed,first_adjusted_at';
-  const url = URL.createObjectURL(new Blob([[header, ...lines].join('\r\n')], {type:'text/csv'}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'water-level-responses.csv';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
 start();
-updateCount();
 </script>
 </body>
 </html>
